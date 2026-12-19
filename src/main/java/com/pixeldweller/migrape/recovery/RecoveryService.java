@@ -208,6 +208,24 @@ public final class RecoveryService {
                     + "Datei; die letzten Schreibvorgaenge koennen fehlen)");
         }
         source.problems().forEach(p -> warn(source.label + ": " + p));
+        noteChunkIdLimit(source);
+    }
+
+    /** An der Chunk-ID-Grenze ist eine Datei nicht beschaedigt; H2 2.2.x kann sie nur nicht mehr
+     *  beschreiben (siehe {@link OverflowCheckService#CHUNK_MAX_ID}). Die Zieldatei beginnt wieder
+     *  bei Chunk 1. Kein Warnzaehler: am Ergebnis aendert das nichts. */
+    private static void noteChunkIdLimit(MvStoreSource source) {
+        long chunk = source.lastChunkId();
+        double percent = 100.0 * chunk / OverflowCheckService.CHUNK_MAX_ID;
+        if (chunk >= OverflowCheckService.CHUNK_MAX_ID) {
+            Log.warn(source.label + ": Chunk-ID am Maximum (" + String.format("%,d", chunk) + "). Daher kommt "
+                    + "'Invalid chunk id 0': H2 2.2.x kann diese Datei nicht mehr beschreiben, lesen geht aber. "
+                    + "Die neue Zieldatei beginnt wieder bei Chunk 1.");
+        } else if (percent >= 80) {
+            Log.warn(source.label + String.format(": Chunk-ID bei %.1f %% der Grenze -- diese Datei nicht ohne ", percent)
+                    + "Neuschreiben (SHUTDOWN COMPACT, MVStoreTool -compact) wieder in Betrieb nehmen; H2 2.2.x "
+                    + "kann sie an der Grenze nicht mehr beschreiben ('Invalid chunk id 0').");
+        }
     }
 
     private void logMeta(String label, MetaSnapshot meta) {

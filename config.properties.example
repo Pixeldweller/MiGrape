@@ -113,6 +113,7 @@ recover.enum.ordinal.base=1
 
 # check: sucht im Backup (und, falls recover.corrupt gesetzt ist, auch in der defekten Datei)
 # nach Zaehlern und Werten nahe am Ueberlauf: Identity-Spalten, Sequenzen, Zeilenschluessel,
-# INTEGER/BIGINT/NUMERIC-Spalten und interne MVStore-Zaehler.
+# INTEGER/BIGINT/NUMERIC-Spalten und interne MVStore-Zaehler, darunter die Chunk-ID: an ihrer
+# Grenze (67.108.863) meldet H2 2.2.x "Invalid chunk id 0" und kann die Datei nur noch lesen.
 # Ab diesem Anteil am Maximum wird ein Wert markiert (Prozent).
 check.threshold.percent=80

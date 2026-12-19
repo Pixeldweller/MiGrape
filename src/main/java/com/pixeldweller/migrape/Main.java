@@ -135,7 +135,9 @@ public final class Main {
                             Quelldateien werden nur gelesen.
                   check     Backup (und ggf. beschaedigte Datei) auf Zahlenspalten, Identity-Spalten,
                             Sequenzen und interne MVStore-Zaehler pruefen, die kurz vor dem Ueberlauf
-                            stehen (Warnschwelle check.threshold.percent).
+                            stehen (Warnschwelle check.threshold.percent). Dazu gehoert die Chunk-ID:
+                            an ihrer Grenze meldet H2 2.2.x "Invalid chunk id 0" und kann die
+                            Datei nicht mehr beschreiben.
 
                 Exit-Code 1 bei Fehlern oder Abweichungen in der Verifikation; bei 'recover', wenn
                 nicht jede Tabelle vollstaendig aus der beschaedigten Datei kam; bei 'check', wenn

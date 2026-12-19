@@ -35,8 +35,14 @@ import java.util.UUID;
  *  laesst sich so pruefen. */
 public final class OverflowCheckService {
 
-    /** Chunk.MAX_ID: der MVStore nummeriert Chunks mit 26 Bit und beginnt danach wieder bei 0. */
-    private static final long CHUNK_MAX_ID = (1L << 26) - 1;
+    /** Chunk.MAX_ID: der MVStore nummeriert Chunks mit 26 Bit, jede Speicherung (Commit bzw.
+     *  Hintergrund-Schreiben) verbraucht eine ID, und der Zaehler laeuft ueber Neustarts weiter.
+     *  H2 2.2.x berechnet nach MAX_ID die ID 0 und lehnt sie im Chunk-Konstruktor selbst ab
+     *  ("Invalid chunk id 0"): die Datei laesst sich dann nur noch lesen, nicht mehr beschreiben.
+     *  H2 2.3.x laesst die ID 0 zu. Neu geschriebene Dateien (SHUTDOWN COMPACT, MVStoreTool -compact,
+     *  recover) beginnen wieder bei 1. */
+    static final long CHUNK_MAX_ID = (1L << 26) - 1;
+    static final String CHUNK_ID = "MVStore: Chunk-ID (26 Bit)";
     private static final int TOP_ENTRIES = 15;
 
     private final RecoveryConfig config;
@@ -72,14 +78,17 @@ public final class OverflowCheckService {
             source.problems().forEach(p -> warn(label + ": " + p));
             Map<String, Object> header = source.storeHeader();
             long version = hex(header.get("version"));
-            long chunk = hex(header.get("chunk"));
+            long chunk = Math.max(hex(header.get("chunk")), source.lastChunkId());
             Log.info(String.format("%s: %,d Byte, Format %s, Version %,d, letzter Chunk %,d, %d Maps", label,
                     source.fileSize(), header.get("format"), version, chunk, source.mapCount()));
 
             add(label, "MVStore: Map-ID (int)", "hoechste vergebene ID", source.maxMapId(), Integer.MAX_VALUE, false);
             add(label, "MVStore: Version (long)", "Anzahl Commits", version, Long.MAX_VALUE, false);
-            add(label, "MVStore: Chunk-ID", "beginnt nach " + CHUNK_MAX_ID + " wieder bei 0 (kein Ueberlauf)",
-                    chunk, CHUNK_MAX_ID, true);
+            add(label, CHUNK_ID, chunkDetail(source, chunk), chunk, CHUNK_MAX_ID, false);
+            if (chunk >= CHUNK_MAX_ID) {
+                warn(label + ": Chunk-ID am Maximum -- H2 2.2.x kann diese Datei nicht mehr beschreiben "
+                        + "('Invalid chunk id 0'), lesen geht weiterhin");
+            }
             Long maxLob = source.maxLobId();
             if (maxLob != null) {
                 add(label, "MVStore: LOB-ID (long)", "hoechste LOB-ID", maxLob, Long.MAX_VALUE, false);
@@ -186,6 +195,42 @@ public final class OverflowCheckService {
         }
     }
 
+    /** Erklaerung zur Chunk-ID samt grober Prognose aus der bisherigen Rate (Chunks seit Anlage der
+     *  Datei durch die Zeit bis zum letzten Chunk). */
+    private static String chunkDetail(MvStoreSource source, long chunk) {
+        String detail = "H2 2.2.x: danach 'Invalid chunk id 0', Datei nur noch lesbar";
+        // Die Metadaten des neuesten Chunks stehen erst im naechsten Chunk im Layout -- dann den
+        // vorletzten nehmen.
+        long measured = chunk;
+        Long millis = measured > 0 ? source.chunkTime(measured) : null;
+        if (millis == null && chunk > 1) {
+            measured = chunk - 1;
+            millis = source.chunkTime(measured);
+        }
+        if (millis == null || millis < 3_600_000L) {
+            return detail; // ohne Zeitangabe oder bei sehr junger Datei keine sinnvolle Rate
+        }
+        double perDay = measured / (millis / 86_400_000.0);
+        detail += String.format("; bisher ~%,.0f Chunks/Tag", perDay);
+        if (chunk < CHUNK_MAX_ID) {
+            detail += ", Grenze in ca. " + formatDays((CHUNK_MAX_ID - chunk) / perDay);
+        }
+        return detail;
+    }
+
+    static String formatDays(double days) {
+        if (days < 1) {
+            return "weniger als 1 Tag";
+        }
+        if (days < 90) {
+            return String.format("%.0f Tagen", days);
+        }
+        if (days < 3 * 365) {
+            return String.format("%.0f Monaten", days / 30.44);
+        }
+        return String.format("%.0f Jahren", days / 365.25);
+    }
+
     private void add(String label, String object, String detail, long value, long limit, boolean informational) {
         findings.add(new Finding(label, object, detail, BigDecimal.valueOf(value), BigDecimal.valueOf(limit),
                 informational));
@@ -220,7 +265,16 @@ public final class OverflowCheckService {
         }
         Log.info("Hinweis: Laeuft eine Spalte, Identity oder Sequenz ueber, lehnt H2 das Schreiben mit einem "
                 + "SQL-Fehler ab ('Numeric value out of range', 'Sequence ... has run out of numbers'); die Datei "
-                + "selbst wird dadurch nicht beschaedigt.");
+                + "selbst bleibt dabei intakt. Anders die Chunk-ID: an ihrer Grenze kann H2 2.2.x die ganze Datei "
+                + "nicht mehr beschreiben.");
+        if (flagged.stream().anyMatch(f -> f.object().equals(CHUNK_ID))) {
+            Log.warn("Chunk-ID an oder nahe der Grenze von " + String.format("%,d", CHUNK_MAX_ID) + ". Abhilfe: die "
+                    + "Datei neu schreiben, dann beginnen die Chunk-IDs wieder bei 1, die Daten bleiben gleich. "
+                    + "Vor der Grenze: SQL 'SHUTDOWN COMPACT'. An der Grenze bewirkt das nichts mehr (kein Fehler, "
+                    + "aber die Datei bleibt gesperrt), dann auf einer KOPIE (das Werkzeug ersetzt die Datei): "
+                    + "java -cp migrape.jar org.h2.mvstore.MVStoreTool -compact kopie.mv.db -- oder 'recover'. "
+                    + "Dauerhaft: H2 2.3.x laesst die Chunk-ID 0 zu.");
+        }
         if (flagged.isEmpty()) {
             Log.info("Kein Wert erreicht die Warnschwelle von " + threshold + " %.");
             return warnings.isEmpty() ? 0 : 1;

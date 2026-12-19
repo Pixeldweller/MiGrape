@@ -1,6 +1,7 @@
 package com.pixeldweller.migrape.recovery;
 
 import com.pixeldweller.migrape.util.Log;
+import org.h2.mvstore.DataUtils;
 import org.h2.mvstore.MVMap;
 import org.h2.mvstore.MVStore;
 import org.h2.mvstore.Page;
@@ -314,6 +315,38 @@ final class MvStoreSource implements AutoCloseable {
             return lobMap == null ? null : lobMap.lastKey();
         } catch (Throwable t) {
             PageCursor.rethrowIfFatal(t);
+            return null;
+        }
+    }
+
+    /** Hoechste Chunk-ID, auf die das Layout verweist, oder -1: die Chunk-Eintraege (der neueste
+     *  Chunk traegt sich erst im naechsten ein) und die Wurzelseiten der Maps (die zuletzt
+     *  geaenderten liegen im neuesten Chunk, die Seitenposition enthaelt die Chunk-ID). Der
+     *  Store-Header zeigt nach einem Absturz oft noch auf einen aelteren Chunk. */
+    long lastChunkId() {
+        long max = -1;
+        for (Map.Entry<String, String> e : store.getLayoutMap().entrySet()) {
+            try {
+                if (e.getKey().startsWith("chunk.")) {
+                    max = Math.max(max, Long.parseLong(e.getKey().substring("chunk.".length()), 16));
+                } else if (e.getKey().startsWith("root.")) {
+                    max = Math.max(max, DataUtils.getPageChunkId(Long.parseUnsignedLong(e.getValue(), 16)));
+                }
+            } catch (NumberFormatException ignored) {
+                // fremder Eintrag
+            }
+        }
+        return max;
+    }
+
+    /** Schreibzeitpunkt eines Chunks in Millisekunden seit Anlage der Datei (Feld "time" des
+     *  Layout-Eintrags chunk.&lt;id&gt;), oder null, wenn unbekannt. */
+    Long chunkTime(long chunkId) {
+        try {
+            String chunk = store.getLayoutMap().get("chunk." + Long.toHexString(chunkId));
+            String time = chunk == null ? null : DataUtils.parseMap(chunk).get("time");
+            return time == null ? null : Long.parseLong(time, 16);
+        } catch (RuntimeException e) {
             return null;
         }
     }
