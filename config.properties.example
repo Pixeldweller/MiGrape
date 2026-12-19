@@ -79,3 +79,40 @@ fetch.size=2000
 # Der Filter gilt auch fuer Sequenzen: bei gesetztem Filter werden nur aufgefuehrte Sequenzen
 # migriert (z.B. tables=KUNDE,KUNDE_SEQ).
 tables=
+
+# ==== H2-Reparatur: Kommandos 'recover' und 'check' ===========================
+# Beide Kommandos brauchen weder maria.* noch h2.url. Sie lesen die .mv.db-Dateien direkt
+# (nur lesend; die Quelldateien werden nie veraendert). Am besten trotzdem mit Kopien arbeiten
+# und die Anwendung vorher stoppen.
+#
+# recover: liest alle lesbaren Zeilen aus der defekten Datei, ergaenzt Unlesbares aus dem Backup
+# und schreibt alles in eine NEUE Datei. Am Ende steht je Tabelle, woher die Zeilen stammen.
+recover.corrupt=C:/pfad/zu/kaputt.mv.db
+recover.backup=C:/pfad/zu/backup.mv.db
+# Zieldatei, muss auf .mv.db enden. Die Anwendung oeffnet sie spaeter mit
+# jdbc:h2:file:C:/pfad/zu/gerettet (ohne .mv.db), Benutzer und Passwort wie im Original.
+recover.target=C:/pfad/zu/gerettet.mv.db
+# true = vorhandene Zieldatei ueberschreiben (Standard false: dann bricht recover ab)
+recover.target.overwrite=false
+
+# Umgang mit Tabellen, die in der defekten Datei nur teilweise lesbar sind:
+#   merge    lesbare Zeilen aus der defekten Datei, unlesbare Bereiche aus dem Backup (Standard)
+#   backup   solche Tabellen komplett aus dem Backup
+#   corrupt  nur die lesbaren Zeilen der defekten Datei, nichts aus dem Backup ergaenzen
+# Ganz unlesbare Tabellen kommen immer aus dem Backup.
+recover.damaged.tables=merge
+
+# H2 speichert ENUM-Werte als Ordinalzahl: ab 1 (Standard), ab 0 nur bei ZERO_BASED_ENUMS=TRUE
+# in der Original-URL. Die Labels kommen aus der Tabellendefinition der Datei selbst.
+recover.enum.ordinal.base=1
+
+# Benutzer/Passwort fuer die neue Zieldatei. Am Ende werden die Anmeldedaten aus der
+# Originaldatei uebernommen: danach gilt wieder das Passwort der Anwendung.
+#   h2.user=sa
+#   h2.password=
+
+# check: sucht im Backup (und, falls recover.corrupt gesetzt ist, auch in der defekten Datei)
+# nach Zaehlern und Werten nahe am Ueberlauf: Identity-Spalten, Sequenzen, Zeilenschluessel,
+# INTEGER/BIGINT/NUMERIC-Spalten und interne MVStore-Zaehler.
+# Ab diesem Anteil am Maximum wird ein Wert markiert (Prozent).
+check.threshold.percent=80

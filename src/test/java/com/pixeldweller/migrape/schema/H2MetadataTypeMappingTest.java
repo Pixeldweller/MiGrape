@@ -125,6 +125,19 @@ class H2MetadataTypeMappingTest {
         assertEquals("ENUM('DRAFT', 'PUB''LISHED', 'Ä-Ö')", TypeMapper.toMariaDbType(status));
     }
 
+    @Test
+    @DisplayName("ENUM mit mehr als 9 Labels behaelt die Reihenfolge (VALUE_ORDINAL ist in H2 ein VARCHAR)")
+    void keepsOrderOfEnumWithTenOrMoreLabels() throws Exception {
+        java.util.List<String> labels = java.util.List.of("JAN", "FEB", "MAR", "APR", "MAI", "JUN", "JUL", "AUG",
+                "SEP", "OKT", "NOV", "DEZ");
+        execute("CREATE TABLE M (MONAT ENUM(" + String.join(", ", labels.stream().map(l -> "'" + l + "'").toList())
+                + "))");
+
+        ColumnDefinition monat = readTable("M").columns.get("MONAT");
+
+        assertEquals(labels, monat.enumValues, "lexikalisch sortiert kaeme JAN, OKT, NOV, DEZ, FEB, ...");
+    }
+
     private TableDefinition readTable(String tableName) throws Exception {
         return new SchemaReader(h2, TestConfigs.forH2Only(url)).readSchema().get(tableName);
     }

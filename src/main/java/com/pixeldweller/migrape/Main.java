@@ -3,6 +3,9 @@ package com.pixeldweller.migrape;
 import com.pixeldweller.migrape.migration.MigrationService;
 import com.pixeldweller.migrape.migration.MigrationState;
 import com.pixeldweller.migrape.migration.VerificationResult;
+import com.pixeldweller.migrape.recovery.OverflowCheckService;
+import com.pixeldweller.migrape.recovery.RecoveryConfig;
+import com.pixeldweller.migrape.recovery.RecoveryService;
 import com.pixeldweller.migrape.reverse.ReverseMigrationService;
 import com.pixeldweller.migrape.util.Log;
 
@@ -20,40 +23,23 @@ public final class Main {
         Log.info("MiGrape H2 -> MariaDB Migrator");
         Log.info("Kommando: " + command + " | Config: " + configPath);
 
-        int exitCode = 0;
+        int exitCode;
         try {
-            MigrationConfig config = MigrationConfig.load(configPath);
-            Log.info("MariaDB-SSL: " + config.mariaSsl.describe());
-            MigrationService service = new MigrationService(config);
-            MigrationState state = new MigrationState(MigrationService.defaultStateFile());
-
-            switch (command) {
-                case "schema" -> service.migrateSchema(true);
-                case "data" -> {
-                    state.clear();
-                    service.migrateData(state, false);
-                }
-                case "resume" -> service.migrateData(state, true);
-                case "verify" -> exitCode = printVerification(service.verify(), "H2", "MariaDB");
-                case "migrate" -> {
-                    state.clear();
-                    service.migrateSchema(true);
-                    service.migrateData(state, false);
-                    exitCode = printVerification(service.verify(), "H2", "MariaDB");
-                }
-                case "reverse" -> exitCode = printVerification(
-                        new ReverseMigrationService(config).run(), "MariaDB", "H2");
+            exitCode = switch (command) {
+                // Recovery-Kommandos brauchen keine MariaDB und haben eigene Pflichtwerte.
+                case "recover" -> new RecoveryService(RecoveryConfig.load(configPath)).run().exitCode();
+                case "check" -> new OverflowCheckService(RecoveryConfig.load(configPath)).run();
+                case "schema", "data", "resume", "verify", "migrate", "reverse" -> runMigration(command, configPath);
                 default -> {
                     printUsage();
-                    exitCode = 1;
+                    yield 1;
                 }
-            }
-
+            };
             if (exitCode == 0) {
                 Log.info("Fertig.");
             }
         } catch (Exception e) {
-            Log.error("Migration abgebrochen", e);
+            Log.error(command + " abgebrochen", e);
             exitCode = 1;
         } finally {
             Log.close();
@@ -62,6 +48,36 @@ public final class Main {
         if (exitCode != 0) {
             System.exit(exitCode);
         }
+    }
+
+    private static int runMigration(String command, Path configPath) throws Exception {
+        MigrationConfig config = MigrationConfig.load(configPath);
+        Log.info("MariaDB-SSL: " + config.mariaSsl.describe());
+        MigrationService service = new MigrationService(config);
+        MigrationState state = new MigrationState(MigrationService.defaultStateFile());
+
+        switch (command) {
+            case "schema" -> service.migrateSchema(true);
+            case "data" -> {
+                state.clear();
+                service.migrateData(state, false);
+            }
+            case "resume" -> service.migrateData(state, true);
+            case "verify" -> {
+                return printVerification(service.verify(), "H2", "MariaDB");
+            }
+            case "migrate" -> {
+                state.clear();
+                service.migrateSchema(true);
+                service.migrateData(state, false);
+                return printVerification(service.verify(), "H2", "MariaDB");
+            }
+            case "reverse" -> {
+                return printVerification(new ReverseMigrationService(config).run(), "MariaDB", "H2");
+            }
+            default -> throw new IllegalArgumentException("Unbekanntes Kommando: " + command);
+        }
+        return 0;
     }
 
     /** @return 0 wenn alle Tabellen uebereinstimmen, sonst 1 */
@@ -112,7 +128,18 @@ public final class Main {
                             ddl-auto=create angelegt); die betroffenen H2-Tabellen werden geleert,
                             Identity-Spalten und Sequenzen auf den MariaDB-Stand gesetzt.
 
-                Exit-Code 1 bei Fehlern oder Abweichungen in der Verifikation.
+                H2-Reparatur (ohne MariaDB, Schluessel recover.* in config.properties):
+                  recover   Beschaedigte H2-Datei (recover.corrupt) mit Hilfe eines intakten Backups
+                            (recover.backup) in eine NEUE Datei (recover.target) retten. Lesbare Daten
+                            kommen aus der beschaedigten Datei, Unlesbares aus dem Backup. Beide
+                            Quelldateien werden nur gelesen.
+                  check     Backup (und ggf. beschaedigte Datei) auf Zahlenspalten, Identity-Spalten,
+                            Sequenzen und interne MVStore-Zaehler pruefen, die kurz vor dem Ueberlauf
+                            stehen (Warnschwelle check.threshold.percent).
+
+                Exit-Code 1 bei Fehlern oder Abweichungen in der Verifikation; bei 'recover', wenn
+                nicht jede Tabelle vollstaendig aus der beschaedigten Datei kam; bei 'check', wenn
+                etwas die Warnschwelle erreicht.
                 Konfiguration ueber config.properties (siehe config.properties.example)
                 """);
     }

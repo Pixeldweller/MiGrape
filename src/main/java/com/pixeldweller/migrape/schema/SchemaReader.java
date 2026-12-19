@@ -159,11 +159,13 @@ public final class SchemaReader {
         return result;
     }
 
+    /** VALUE_ORDINAL ist in H2 eine VARCHAR-Spalte: ohne CAST sortiert "10" vor "2", und ein ENUM
+     *  mit zehn oder mehr Labels kaeme in falscher Reihenfolge an. */
     private Map<String, List<String>> readEnumValues(String tableName) {
         Map<String, List<String>> result = new HashMap<>();
         String sql = "SELECT ENUM_IDENTIFIER, VALUE_NAME FROM INFORMATION_SCHEMA.ENUM_VALUES "
                 + "WHERE OBJECT_SCHEMA = ? AND OBJECT_NAME = ? AND OBJECT_TYPE = 'TABLE' "
-                + "ORDER BY ENUM_IDENTIFIER, VALUE_ORDINAL";
+                + "ORDER BY ENUM_IDENTIFIER, CAST(VALUE_ORDINAL AS INTEGER)";
         try (PreparedStatement ps = h2.prepareStatement(sql)) {
             ps.setString(1, schema);
             ps.setString(2, tableName);
