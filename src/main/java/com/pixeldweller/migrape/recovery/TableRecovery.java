@@ -81,16 +81,26 @@ final class TableRecovery {
             return report;
         }
 
-        if (report.gapCount == 0) {
-            report.status = TableReport.Status.VOLLSTAENDIG;
-        } else if (mode == RecoveryConfig.DamagedTables.MERGE && comparable) {
-            report.status = TableReport.Status.ERGAENZT;
-        } else if (mode == RecoveryConfig.DamagedTables.CORRUPT || backup == null) {
+        if (report.gapCount > 0 && !(mode == RecoveryConfig.DamagedTables.MERGE && comparable)) {
+            if (mode == RecoveryConfig.DamagedTables.CORRUPT || backup == null) {
+                report.status = TableReport.Status.UNVOLLSTAENDIG;
+                report.reason = backup == null ? "kein Backup der Tabelle: " + backupProblem
+                        : "recover.damaged.tables=corrupt";
+            } else {
+                restartFromBackup(report.gapCount + " unlesbare(r) Bereich(e)");
+            }
+            return report;
+        }
+        // Auch einzelne unlesbare Werte zaehlen: aus dem Backup ersetzt haben sie dessen Stand, und
+        // was weder hier noch dort lesbar war, fehlt.
+        if (report.cellsNulled > 0 || report.droppedRows > 0 || report.insertFailures > 0) {
             report.status = TableReport.Status.UNVOLLSTAENDIG;
-            report.reason = backup == null ? "kein Backup der Tabelle: " + backupProblem
-                    : "recover.damaged.tables=corrupt";
+            report.reason = "einzelne Werte oder Zeilen weder aus der defekten Datei noch aus dem Backup "
+                    + "uebernehmbar (Details unten)";
+        } else if (report.gapCount > 0 || report.cellsFromBackup > 0) {
+            report.status = TableReport.Status.ERGAENZT;
         } else {
-            restartFromBackup(report.gapCount + " unlesbare(r) Bereich(e)");
+            report.status = TableReport.Status.VOLLSTAENDIG;
         }
         return report;
     }

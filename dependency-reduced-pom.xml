@@ -3,7 +3,14 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>com.pixeldweller.migrape</groupId>
   <artifactId>migrape</artifactId>
-  <version>1.0.0</version>
+  <version>1.1.0</version>
+  <licenses>
+    <license>
+      <name>MIT License</name>
+      <url>https://opensource.org/licenses/MIT</url>
+      <distribution>repo</distribution>
+    </license>
+  </licenses>
   <build>
     <finalName>migrape</finalName>
     <plugins>
@@ -32,7 +39,18 @@
                 <transformer>
                   <mainClass>${main.class}</mainClass>
                 </transformer>
+                <transformer />
               </transformers>
+              <filters>
+                <filter>
+                  <artifact>*:*</artifact>
+                  <excludes>
+                    <exclude>META-INF/*.SF</exclude>
+                    <exclude>META-INF/*.DSA</exclude>
+                    <exclude>META-INF/*.RSA</exclude>
+                  </excludes>
+                </filter>
+              </filters>
             </configuration>
           </execution>
         </executions>
@@ -40,6 +58,58 @@
     </plugins>
   </build>
   <dependencies>
+    <dependency>
+      <groupId>org.hibernate.orm</groupId>
+      <artifactId>hibernate-core</artifactId>
+      <version>6.6.18.Final</version>
+      <scope>test</scope>
+      <exclusions>
+        <exclusion>
+          <artifactId>jakarta.persistence-api</artifactId>
+          <groupId>jakarta.persistence</groupId>
+        </exclusion>
+        <exclusion>
+          <artifactId>jakarta.transaction-api</artifactId>
+          <groupId>jakarta.transaction</groupId>
+        </exclusion>
+        <exclusion>
+          <artifactId>jboss-logging</artifactId>
+          <groupId>org.jboss.logging</groupId>
+        </exclusion>
+        <exclusion>
+          <artifactId>hibernate-commons-annotations</artifactId>
+          <groupId>org.hibernate.common</groupId>
+        </exclusion>
+        <exclusion>
+          <artifactId>jandex</artifactId>
+          <groupId>io.smallrye</groupId>
+        </exclusion>
+        <exclusion>
+          <artifactId>classmate</artifactId>
+          <groupId>com.fasterxml</groupId>
+        </exclusion>
+        <exclusion>
+          <artifactId>byte-buddy</artifactId>
+          <groupId>net.bytebuddy</groupId>
+        </exclusion>
+        <exclusion>
+          <artifactId>jakarta.xml.bind-api</artifactId>
+          <groupId>jakarta.xml.bind</groupId>
+        </exclusion>
+        <exclusion>
+          <artifactId>jaxb-runtime</artifactId>
+          <groupId>org.glassfish.jaxb</groupId>
+        </exclusion>
+        <exclusion>
+          <artifactId>jakarta.inject-api</artifactId>
+          <groupId>jakarta.inject</groupId>
+        </exclusion>
+        <exclusion>
+          <artifactId>antlr4-runtime</artifactId>
+          <groupId>org.antlr</groupId>
+        </exclusion>
+      </exclusions>
+    </dependency>
     <dependency>
       <groupId>ch.vorburger.mariaDB4j</groupId>
       <artifactId>mariaDB4j</artifactId>
@@ -88,6 +158,7 @@
     </dependency>
   </dependencies>
   <properties>
+    <hibernate.version>6.6.18.Final</hibernate.version>
     <maven.compiler.target>17</maven.compiler.target>
     <main.class>com.pixeldweller.migrape.Main</main.class>
     <maven.compiler.source>17</maven.compiler.source>

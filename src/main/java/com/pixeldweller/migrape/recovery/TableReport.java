@@ -12,8 +12,8 @@ final class TableReport {
 
     enum Status {
         VOLLSTAENDIG("komplett aus der defekten Datei"),
-        ERGAENZT("defekte Datei, unlesbare Bereiche aus dem Backup ergaenzt"),
-        UNVOLLSTAENDIG("defekte Datei, unlesbare Bereiche fehlen"),
+        ERGAENZT("defekte Datei, Unlesbares aus dem Backup ergaenzt"),
+        UNVOLLSTAENDIG("defekte Datei, Unlesbares fehlt"),
         BACKUP("komplett aus dem Backup"),
         FEHLT("keine Daten");
 

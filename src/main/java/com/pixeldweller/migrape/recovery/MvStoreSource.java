@@ -4,6 +4,7 @@ import com.pixeldweller.migrape.util.Log;
 import org.h2.mvstore.DataUtils;
 import org.h2.mvstore.MVMap;
 import org.h2.mvstore.MVStore;
+import org.h2.mvstore.MVStoreException;
 import org.h2.mvstore.Page;
 import org.h2.mvstore.StreamStore;
 import org.h2.mvstore.db.LobStorageMap;
@@ -90,6 +91,11 @@ final class MvStoreSource implements AutoCloseable {
             return new MvStoreSource(label, file, store, false);
         } catch (Throwable strict) {
             PageCursor.rethrowIfFatal(strict);
+            if (strict instanceof MVStoreException e && e.getErrorCode() == DataUtils.ERROR_FILE_LOCKED) {
+                throw new IllegalStateException(label + ": " + file + " ist von einem anderen Prozess geoeffnet "
+                        + "(laeuft die Anwendung/Tomcat noch, oder eine H2-Konsole?). Diesen Prozess beenden und "
+                        + "erneut versuchen.", e);
+            }
             Log.warn(label + ": regulaeres Oeffnen fehlgeschlagen (" + PageCursor.describe(strict)
                     + "), versuche den Recovery-Modus des MVStore");
             try {

@@ -115,6 +115,25 @@ class RecoveryServiceTest {
     }
 
     @Test
+    @DisplayName("Unlesbare LOB-Werte aus dem Backup ersetzt: Tabelle ERGAENZT, nicht VOLLSTAENDIG")
+    void lobValuesFromBackupAreReported() throws Exception {
+        MvFileDamage.damageFirstLobBlock(corrupt);
+
+        RecoveryService.Result result = recover("merge");
+
+        TableReport kunde = result.table(name("KUNDE"));
+        assertEquals(0, kunde.gapCount, "die Tabellenseiten selbst sind intakt");
+        assertTrue(kunde.cellsFromBackup > 0, "unlesbare LOBs muessen aus dem Backup kommen");
+        assertEquals(0, kunde.cellsNulled + kunde.droppedRows);
+        assertEquals(TableReport.Status.ERGAENZT, kunde.status);
+        assertEquals(1, result.exitCode());
+        try (Connection c = RecoveryFixture.open(target)) {
+            // Die LOB-Spalten wurden seit dem Backup nicht geaendert: Backup-Wert = neuester Wert.
+            assertEquals(latestContent.get("KUNDE"), RecoveryFixture.snapshot(c, "KUNDE"));
+        }
+    }
+
+    @Test
     @DisplayName("Vergleich mit dem Backup stimmt mit dem echten Unterschied ueberein")
     void comparisonWithBackupMatchesRealDifferences() throws Exception {
         RecoveryService.Result result = recover("merge");

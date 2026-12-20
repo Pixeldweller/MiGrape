@@ -222,7 +222,7 @@ public final class RecoveryService {
                     + "'Invalid chunk id 0': H2 2.2.x kann diese Datei nicht mehr beschreiben, lesen geht aber. "
                     + "Die neue Zieldatei beginnt wieder bei Chunk 1.");
         } else if (percent >= 80) {
-            Log.warn(source.label + String.format(": Chunk-ID bei %.1f %% der Grenze -- diese Datei nicht ohne ", percent)
+            Log.warn(source.label + String.format(": Chunk-ID bei %.2f %% der Grenze -- diese Datei nicht ohne ", percent)
                     + "Neuschreiben (SHUTDOWN COMPACT, MVStoreTool -compact) wieder in Betrieb nehmen; H2 2.2.x "
                     + "kann sie an der Grenze nicht mehr beschreiben ('Invalid chunk id 0').");
         }
@@ -339,7 +339,7 @@ public final class RecoveryService {
             if (r.gapCount > r.gaps.size()) {
                 d.add("  ... und " + (r.gapCount - r.gaps.size()) + " weitere");
             }
-            if (r.status == TableReport.Status.ERGAENZT) {
+            if (r.fromBackup > 0) {
                 d.add(r.fromBackup + " Zeile(n) dieser Bereiche aus dem Backup eingesetzt -- mit dem Stand des Backups: "
                         + "spaetere Aenderungen, Einfuegungen und Loeschungen in diesen Bereichen sind nicht erkennbar");
             }
@@ -358,7 +358,9 @@ public final class RecoveryService {
         }
         if (r.cellsFromBackup > 0 || r.cellsNulled > 0 || r.droppedRows > 0 || r.insertFailures > 0) {
             d.add("Einzelwerte aus dem Backup: " + r.cellsFromBackup + ", auf NULL gesetzt: " + r.cellsNulled
-                    + ", verworfene Zeilen: " + r.droppedRows + ", fehlgeschlagene Inserts: " + r.insertFailures);
+                    + ", verworfene Zeilen: " + r.droppedRows + ", fehlgeschlagene Inserts: " + r.insertFailures
+                    + (r.cellsFromBackup > 0 ? " (Werte aus dem Backup haben dessen Stand; eine spaetere Aenderung "
+                            + "dieser Werte ist verloren)" : ""));
         }
         r.notes.forEach(n -> d.add(n));
         return d;

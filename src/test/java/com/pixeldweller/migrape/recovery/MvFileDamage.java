@@ -7,6 +7,8 @@ import org.h2.mvstore.MVStore;
 import org.h2.mvstore.Page;
 import org.h2.mvstore.db.ValueDataType;
 import org.h2.mvstore.tx.TransactionStore;
+import org.h2.mvstore.type.ByteArrayDataType;
+import org.h2.mvstore.type.LongDataType;
 import org.h2.result.SearchRow;
 import org.h2.value.VersionedValue;
 
@@ -63,6 +65,25 @@ final class MvFileDamage {
         long filePosition;
         try (MVStore store = new MVStore.Builder().fileName(mvDb.toString()).readOnly().open()) {
             filePosition = filePosition(store, tableMap(store, table).getRootPage().getPos());
+        }
+        flipCheckValue(mvDb, filePosition);
+    }
+
+    /** Beschaedigt das erste Blatt der LOB-Datenbloecke (Map lobData): die aeltesten ausgelagerten
+     *  LOBs werden unlesbar, die Tabellenseiten bleiben intakt. */
+    static void damageFirstLobBlock(Path mvDb) throws IOException {
+        long filePosition;
+        try (MVStore store = new MVStore.Builder().fileName(mvDb.toString()).readOnly().open()) {
+            MVMap<Long, byte[]> lobData = store.openMap("lobData", new MVMap.Builder<Long, byte[]>()
+                    .keyType(LongDataType.INSTANCE).valueType(ByteArrayDataType.INSTANCE));
+            Page<Long, byte[]> page = lobData.getRootPage();
+            if (page.isLeaf()) {
+                throw new IllegalStateException("lobData hat nur eine Seite -- mehr LOB-Testdaten noetig");
+            }
+            while (!page.isLeaf()) {
+                page = page.getChildPage(0);
+            }
+            filePosition = filePosition(store, page.getPos());
         }
         flipCheckValue(mvDb, filePosition);
     }
